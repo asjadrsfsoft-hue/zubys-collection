@@ -11,6 +11,7 @@ import { WishlistProvider } from './contexts/WishlistContext';
 import StorefrontLayout from './components/layout/StorefrontLayout';
 import { CustomerRoute, AdminRoute } from './components/layout/ProtectedRoute';
 import { PageLoader } from './components/common/LoadingSkeleton';
+import ScrollToTop from './components/common/ScrollToTop';
 
 // Storefront pages
 import HomePage from './pages/public/HomePage';
@@ -67,6 +68,7 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <BrowserRouter>
+        <ScrollToTop />
         <ToastProvider>
           <AuthProvider>
             <StoreProvider>

@@ -15,3 +15,5 @@ backend/src/uploads/*
 !backend/src/uploads/.gitkeep
 .DS_Store
 Thumbs.db
+
+.vercel

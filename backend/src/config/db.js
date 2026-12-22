@@ -3,14 +3,18 @@ const { PrismaLibSQL } = require('@prisma/adapter-libsql');
 require('@libsql/client');
 
 let prisma;
-const isTurso = Boolean(
-  process.env.TURSO_DATABASE_URL && process.env.TURSO_DATABASE_URL.startsWith('libsql://')
-);
+const tursoUrl = (process.env.TURSO_DATABASE_URL || '').trim();
+const tursoAuthToken = (process.env.TURSO_AUTH_TOKEN || '').trim();
+const isTurso = Boolean(tursoUrl && tursoUrl.startsWith('libsql://'));
 
 if (isTurso) {
+  // Prisma 6 validates env("DATABASE_URL") from schema.prisma even when a driver adapter is supplied
+  if (!process.env.DATABASE_URL || !process.env.DATABASE_URL.trim()) {
+    process.env.DATABASE_URL = 'file:/tmp/prisma-adapter-placeholder.db';
+  }
   const adapter = new PrismaLibSQL({
-    url: process.env.TURSO_DATABASE_URL,
-    authToken: process.env.TURSO_AUTH_TOKEN,
+    url: tursoUrl,
+    authToken: tursoAuthToken,
   });
   prisma = new PrismaClient({
     adapter,

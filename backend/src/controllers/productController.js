@@ -2,6 +2,26 @@ const { prisma } = require('../config/db');
 const { slugify, computeDiscountPercent } = require('../utils/slug');
 const { logAdminActivity } = require('../utils/activityLog');
 const { processAndSaveImage } = require('../middleware/upload');
+const { getCached, setCached } = require('../utils/cache');
+
+async function getCategorySlugLookup() {
+  const cached = getCached('meta:categorySlugMap');
+  if (cached) return cached;
+  const all = await prisma.category.findMany({
+    select: { id: true, slug: true, parentId: true },
+  });
+  const bySlug = new Map();
+  const childrenByParent = new Map();
+  for (const c of all) {
+    bySlug.set(c.slug, c);
+    if (c.parentId) {
+      const list = childrenByParent.get(c.parentId) || [];
+      list.push(c.id);
+      childrenByParent.set(c.parentId, list);
+    }
+  }
+  return setCached('meta:categorySlugMap', { bySlug, childrenByParent }, 60000);
+}
 
 function formatProduct(p) {
   let specs = null;
@@ -71,6 +91,12 @@ async function listProducts(req, res, next) {
       req.user &&
       ['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(req.user.role?.name);
 
+    const cacheKey = !isAdminRequest ? `products:list:${req.originalUrl}` : null;
+    if (cacheKey) {
+      const cached = getCached(cacheKey);
+      if (cached) return res.json(cached);
+    }
+
     const where = {};
     if (!isAdminRequest) {
       where.isPublished = true;
@@ -89,14 +115,14 @@ async function listProducts(req, res, next) {
 
     if (category) {
       const catSlugs = String(category).split(',').map((s) => s.trim()).filter(Boolean);
-      const cats = await prisma.category.findMany({
-        where: { slug: { in: catSlugs } },
-        include: { children: true },
-      });
+      const { bySlug, childrenByParent } = await getCategorySlugLookup();
       const ids = [];
-      for (const c of cats) {
-        ids.push(c.id);
-        for (const ch of c.children) ids.push(ch.id);
+      for (const slug of catSlugs) {
+        const c = bySlug.get(slug);
+        if (c) {
+          ids.push(c.id);
+          for (const chId of childrenByParent.get(c.id) || []) ids.push(chId);
+        }
       }
       if (ids.length > 0) {
         where.AND = [...(where.AND || []), { OR: [{ categoryId: { in: ids } }, { subcategoryId: { in: ids } }] }];
@@ -106,7 +132,8 @@ async function listProducts(req, res, next) {
     }
 
     if (subcategory) {
-      const sub = await prisma.category.findUnique({ where: { slug: String(subcategory) } });
+      const { bySlug } = await getCategorySlugLookup();
+      const sub = bySlug.get(String(subcategory));
       if (sub) {
         where.AND = [...(where.AND || []), { OR: [{ subcategoryId: sub.id }, { categoryId: sub.id }] }];
       } else {
@@ -185,25 +212,73 @@ async function listProducts(req, res, next) {
     const limitNum = Math.min(100, Math.max(1, parseInt(limit, 10) || 12));
     const skip = (pageNum - 1) * limitNum;
 
+    const queryArgs = isAdminRequest
+      ? {
+          where,
+          include: {
+            brand: true,
+            category: true,
+            subcategory: true,
+            images: { orderBy: [{ isFeatured: 'desc' }, { displayOrder: 'asc' }] },
+            variants: { orderBy: { id: 'asc' } },
+          },
+          orderBy,
+          skip,
+          take: limitNum,
+        }
+      : {
+          where,
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            sku: true,
+            brandId: true,
+            categoryId: true,
+            subcategoryId: true,
+            shortDescription: true,
+            price: true,
+            salePrice: true,
+            discountPercent: true,
+            stockQuantity: true,
+            isBestseller: true,
+            isFeatured: true,
+            isNewArrival: true,
+            isPublished: true,
+            createdAt: true,
+            brand: { select: { id: true, name: true, slug: true } },
+            category: { select: { id: true, name: true, slug: true } },
+            subcategory: { select: { id: true, name: true, slug: true } },
+            images: {
+              select: { id: true, url: true, altText: true, isFeatured: true, displayOrder: true },
+              orderBy: [{ isFeatured: 'desc' }, { displayOrder: 'asc' }],
+            },
+            variants: {
+              where: { isActive: true },
+              select: {
+                id: true,
+                size: true,
+                color: true,
+                colorHex: true,
+                sku: true,
+                stockQuantity: true,
+                priceModifier: true,
+                isActive: true,
+              },
+              orderBy: { id: 'asc' },
+            },
+          },
+          orderBy,
+          skip,
+          take: limitNum,
+        };
+
     const [total, rawProducts] = await Promise.all([
       prisma.product.count({ where }),
-      prisma.product.findMany({
-        where,
-        include: {
-          brand: true,
-          category: true,
-          subcategory: true,
-          images: { orderBy: [{ isFeatured: 'desc' }, { displayOrder: 'asc' }] },
-          variants: { orderBy: { id: 'asc' } },
-          reviews: { where: { status: 'APPROVED' }, select: { rating: true, status: true } },
-        },
-        orderBy,
-        skip,
-        take: limitNum,
-      }),
+      prisma.product.findMany(queryArgs),
     ]);
 
-    res.json({
+    const responsePayload = {
       products: rawProducts.map(formatProduct),
       pagination: {
         total,
@@ -211,7 +286,9 @@ async function listProducts(req, res, next) {
         limit: limitNum,
         totalPages: Math.ceil(total / limitNum),
       },
-    });
+    };
+    if (cacheKey) setCached(cacheKey, responsePayload, 30000);
+    res.json(responsePayload);
   } catch (err) {
     next(err);
   }
@@ -220,6 +297,13 @@ async function listProducts(req, res, next) {
 async function getProductBySlug(req, res, next) {
   try {
     const { slug } = req.params;
+    const isAdmin = Boolean(req.user && ['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(req.user.role?.name));
+    const cacheKey = !isAdmin ? `products:slug:${slug}` : null;
+    if (cacheKey) {
+      const cached = getCached(cacheKey);
+      if (cached) return res.json(cached);
+    }
+
     const product = await prisma.product.findUnique({
       where: { slug },
       include: {
@@ -234,7 +318,7 @@ async function getProductBySlug(req, res, next) {
         },
       },
     });
-    if (!product || (!product.isPublished && !['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(req.user?.role?.name))) {
+    if (!product || (!product.isPublished && !isAdmin)) {
       return res.status(404).json({ message: 'Product not found.' });
     }
 
@@ -244,21 +328,39 @@ async function getProductBySlug(req, res, next) {
         isPublished: true,
         OR: [{ categoryId: product.categoryId }, { brandId: product.brandId }],
       },
-      include: {
-        brand: true,
-        category: true,
-        images: { orderBy: [{ isFeatured: 'desc' }, { displayOrder: 'asc' }] },
-        variants: true,
-        reviews: { where: { status: 'APPROVED' }, select: { rating: true, status: true } },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        sku: true,
+        shortDescription: true,
+        price: true,
+        salePrice: true,
+        discountPercent: true,
+        stockQuantity: true,
+        isBestseller: true,
+        isNewArrival: true,
+        brand: { select: { id: true, name: true, slug: true } },
+        category: { select: { id: true, name: true, slug: true } },
+        images: {
+          select: { id: true, url: true, altText: true, isFeatured: true, displayOrder: true },
+          orderBy: [{ isFeatured: 'desc' }, { displayOrder: 'asc' }],
+        },
+        variants: {
+          where: { isActive: true },
+          select: { id: true, size: true, color: true, colorHex: true, sku: true, stockQuantity: true, isActive: true },
+        },
       },
       take: 4,
       orderBy: { isBestseller: 'desc' },
     });
 
-    res.json({
+    const payload = {
       product: formatProduct(product),
       relatedProducts: relatedRaw.map(formatProduct),
-    });
+    };
+    if (cacheKey) setCached(cacheKey, payload, 30000);
+    res.json(payload);
   } catch (err) {
     next(err);
   }

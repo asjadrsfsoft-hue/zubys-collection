@@ -24,9 +24,11 @@ const cms = require('../controllers/cmsController');
 const email = require('../controllers/emailController');
 const contact = require('../controllers/contactController');
 const whatsapp = require('../controllers/whatsappController');
+const bootstrap = require('../controllers/bootstrapController');
 
-// Health check
+// Health check & single-shot storefront bootstrap
 router.get('/health', (_req, res) => res.json({ status: 'ok', service: 'zubys-collection-api', timestamp: new Date().toISOString() }));
+router.get('/bootstrap', bootstrap.getBootstrap);
 
 // Auth
 router.post('/auth/register', authLimiter, validate(schemas.registerSchema), auth.register);

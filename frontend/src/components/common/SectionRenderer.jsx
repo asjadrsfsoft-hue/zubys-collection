@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowRight, Truck, ShieldCheck, RotateCcw, Sparkles, Star, Award } from 'lucide-react';
@@ -43,15 +43,56 @@ function bgToneClass(tone = 'ivory') {
   }
 }
 
+function filterBootstrapProducts(allProducts, categories, c) {
+  if (!Array.isArray(allProducts) || allProducts.length === 0) return [];
+  const limit = Number(c.limit) || 4;
+  let filtered = allProducts;
+
+  if (c.source === 'bestseller') {
+    filtered = allProducts.filter((p) => p.isBestseller);
+  } else if (c.source === 'newArrival') {
+    filtered = allProducts.filter((p) => p.isNewArrival);
+  } else if (c.source === 'onSale') {
+    filtered = [...allProducts]
+      .filter((p) => (p.discountPercent || 0) > 0)
+      .sort((a, b) => (b.discountPercent || 0) - (a.discountPercent || 0));
+  } else if (c.source === 'featured') {
+    filtered = allProducts.filter((p) => p.isFeatured);
+  } else if (c.source === 'category' && c.categorySlug) {
+    const slug = String(c.categorySlug).trim().toLowerCase();
+    const matchedCat = (categories || []).find((cat) => cat.slug === slug);
+    const validIds = new Set();
+    if (matchedCat) {
+      validIds.add(matchedCat.id);
+      (matchedCat.children || []).forEach((ch) => validIds.add(ch.id));
+    }
+    filtered = allProducts.filter(
+      (p) =>
+        p.category?.slug === slug ||
+        p.subcategory?.slug === slug ||
+        validIds.has(p.categoryId) ||
+        validIds.has(p.subcategoryId)
+    );
+  }
+
+  return (filtered.length > 0 ? filtered : allProducts).slice(0, limit);
+}
+
 function FeaturedProductsBlock({ section }) {
   const c = section.content || {};
-  const [products, setProducts] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { catalogProducts, categories, loading: storeLoading } = useStore();
+  const preloaded = useMemo(
+    () => filterBootstrapProducts(catalogProducts, categories, c),
+    [catalogProducts, categories, c.source, c.categorySlug, c.limit]
+  );
+  const [fallbackProducts, setFallbackProducts] = useState([]);
+  const [fetching, setFetching] = useState(false);
 
   useEffect(() => {
+    if (preloaded.length > 0 || storeLoading) return;
     let active = true;
     async function load() {
-      setLoading(true);
+      setFetching(true);
       try {
         const params = new URLSearchParams({ limit: String(c.limit || 4) });
         if (c.source === 'bestseller') {
@@ -71,22 +112,25 @@ function FeaturedProductsBlock({ section }) {
         const res = await api.get(`/products?${params.toString()}`);
         if (!active) return;
         if (res.products?.length > 0) {
-          setProducts(res.products);
+          setFallbackProducts(res.products);
         } else {
           const fallback = await api.get(`/products?limit=${c.limit || 4}`);
-          if (active) setProducts(fallback.products || []);
+          if (active) setFallbackProducts(fallback.products || []);
         }
       } catch (err) {
         console.error('Section products load error:', err);
       } finally {
-        if (active) setLoading(false);
+        if (active) setFetching(false);
       }
     }
     load();
     return () => {
       active = false;
     };
-  }, [c.source, c.categorySlug, c.limit]);
+  }, [preloaded.length, storeLoading, c.source, c.categorySlug, c.limit]);
+
+  const products = preloaded.length > 0 ? preloaded : fallbackProducts;
+  const loading = products.length === 0 && (storeLoading || fetching);
 
   const isDark = c.bgTone === 'charcoal' || c.bgTone === 'burgundy';
 
@@ -164,6 +208,8 @@ export default function SectionRenderer({ sections = [] }) {
                     <img
                       src={c.desktopImage || '/images/campaigns/hero-desktop.webp'}
                       alt={section.title}
+                      fetchPriority="high"
+                      decoding="async"
                       className="w-full h-full object-cover object-[72%_top] md:object-center"
                     />
                   </motion.picture>

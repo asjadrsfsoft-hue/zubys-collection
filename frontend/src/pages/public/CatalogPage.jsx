@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { SlidersHorizontal, X, ShoppingBag } from 'lucide-react';
 import SEO from '../../components/common/SEO';
@@ -7,7 +7,42 @@ import ProductCard from '../../components/products/ProductCard';
 import ProductFilters from '../../components/products/ProductFilters';
 import { ProductGridSkeleton } from '../../components/common/LoadingSkeleton';
 import EmptyState from '../../components/common/EmptyState';
+import { useStore } from '../../contexts/StoreContext';
 import { api } from '../../services/api';
+
+function filterPreloadedCatalog(allProducts, categories, filters) {
+  if (!Array.isArray(allProducts) || allProducts.length === 0) return [];
+  // Only use instant preview when no advanced search/price/size/brand query is active
+  if (filters.q || filters.size || filters.minPrice || filters.maxPrice || filters.inStock || filters.page > 1) {
+    return [];
+  }
+  let list = allProducts;
+  if (filters.category) {
+    const slug = filters.category;
+    const matched = (categories || []).find((c) => c.slug === slug);
+    const ids = new Set();
+    if (matched) {
+      ids.add(matched.id);
+      (matched.children || []).forEach((ch) => ids.add(ch.id));
+    }
+    list = list.filter(
+      (p) => p.category?.slug === slug || p.subcategory?.slug === slug || ids.has(p.categoryId) || ids.has(p.subcategoryId)
+    );
+  }
+  if (filters.subcategory) {
+    list = list.filter((p) => p.subcategory?.slug === filters.subcategory || p.category?.slug === filters.subcategory);
+  }
+  if (filters.brand) {
+    list = list.filter((p) => p.brand?.slug === filters.brand);
+  }
+  if (filters.onSale === 'true') {
+    list = list.filter((p) => (p.discountPercent || 0) > 0);
+  }
+  if (filters.newArrival === 'true') {
+    list = list.filter((p) => p.isNewArrival);
+  }
+  return list.slice(0, 12);
+}
 
 export default function CatalogPage({
   title = 'Shop All',
@@ -17,10 +52,12 @@ export default function CatalogPage({
   hideCategory = false,
   isSearchPage = false,
 }) {
+  const { catalogProducts, categories } = useStore();
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialQuery = searchParams.get('q') || '';
+  const urlQuery = isSearchPage ? (searchParams.get('q') || '') : '';
+  const presetKey = `${presetFilters.category || ''}|${presetFilters.subcategory || ''}|${presetFilters.brand || ''}|${presetFilters.onSale || ''}|${presetFilters.newArrival || ''}|${urlQuery}`;
 
-  const [filters, setFilters] = useState({
+  const [filters, setFilters] = useState(() => ({
     category: presetFilters.category || '',
     subcategory: presetFilters.subcategory || '',
     brand: presetFilters.brand || '',
@@ -31,31 +68,66 @@ export default function CatalogPage({
     newArrival: presetFilters.newArrival || '',
     inStock: '',
     sort: 'newest',
-    q: initialQuery,
+    q: urlQuery,
     page: 1,
-  });
+  }));
 
-  const [products, setProducts] = useState([]);
-  const [pagination, setPagination] = useState({ total: 0, page: 1, totalPages: 1 });
-  const [loading, setLoading] = useState(true);
-  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
-
-  // Sync preset filters when switching routes
-  useEffect(() => {
-    setFilters((prev) => ({
-      ...prev,
+  const [products, setProducts] = useState(() =>
+    filterPreloadedCatalog(catalogProducts, categories, {
       category: presetFilters.category || '',
       subcategory: presetFilters.subcategory || '',
       brand: presetFilters.brand || '',
       onSale: presetFilters.onSale || '',
       newArrival: presetFilters.newArrival || '',
-      q: isSearchPage ? (searchParams.get('q') || '') : '',
+      q: urlQuery,
       page: 1,
-    }));
-  }, [presetFilters.category, presetFilters.subcategory, presetFilters.brand, presetFilters.onSale, presetFilters.newArrival, isSearchPage, searchParams]);
+    })
+  );
+  const [pagination, setPagination] = useState(() => ({
+    total: products.length,
+    page: 1,
+    totalPages: 1,
+  }));
+  const [loading, setLoading] = useState(() => products.length === 0);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const prevPresetKeyRef = useRef(presetKey);
+
+  // Sync preset filters ONLY when switching routes or search query actually changes
+  useEffect(() => {
+    if (prevPresetKeyRef.current === presetKey) return;
+    prevPresetKeyRef.current = presetKey;
+    const nextFilters = {
+      category: presetFilters.category || '',
+      subcategory: presetFilters.subcategory || '',
+      brand: presetFilters.brand || '',
+      size: '',
+      minPrice: '',
+      maxPrice: '',
+      onSale: presetFilters.onSale || '',
+      newArrival: presetFilters.newArrival || '',
+      inStock: '',
+      sort: 'newest',
+      q: urlQuery,
+      page: 1,
+    };
+    setFilters(nextFilters);
+    const instant = filterPreloadedCatalog(catalogProducts, categories, nextFilters);
+    if (instant.length > 0) {
+      setProducts(instant);
+      setPagination({ total: instant.length, page: 1, totalPages: 1 });
+      setLoading(false);
+    }
+  }, [presetKey, presetFilters.category, presetFilters.subcategory, presetFilters.brand, presetFilters.onSale, presetFilters.newArrival, urlQuery, catalogProducts, categories]);
 
   const fetchProducts = useCallback(async () => {
-    setLoading(true);
+    const instant = filterPreloadedCatalog(catalogProducts, categories, filters);
+    if (instant.length > 0 && filters.sort === 'newest') {
+      setProducts(instant);
+      setPagination((prev) => (prev.total > instant.length ? prev : { total: instant.length, page: 1, totalPages: 1 }));
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     try {
       const params = new URLSearchParams();
       if (filters.q) params.set('q', filters.q);
@@ -80,7 +152,7 @@ export default function CatalogPage({
     } finally {
       setLoading(false);
     }
-  }, [filters]);
+  }, [filters, catalogProducts, categories]);
 
   useEffect(() => {
     fetchProducts();

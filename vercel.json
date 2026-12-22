@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["bom1"],
   "installCommand": "npm --prefix backend install && npm --prefix frontend install && npm --prefix backend run db:generate",
   "buildCommand": "npm --prefix frontend run build",
   "outputDirectory": "frontend/dist",
@@ -9,6 +10,20 @@
       "includeFiles": "backend/node_modules/.prisma/client/**"
     }
   },
+  "headers": [
+    {
+      "source": "/assets/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+      ]
+    },
+    {
+      "source": "/images/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=86400, stale-while-revalidate=604800" }
+      ]
+    }
+  ],
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/index.js" },
     { "source": "/sitemap.xml", "destination": "/api/index.js" },

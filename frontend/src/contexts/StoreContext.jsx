@@ -1,7 +1,9 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { api } from '../services/api';
+import { api, clearApiCache } from '../services/api';
 
 const StoreContext = createContext(null);
+const BOOTSTRAP_STORAGE_KEY = 'zubys_bootstrap_v1';
+const BOOTSTRAP_STORAGE_TTL_MS = 2 * 60 * 1000;
 
 function hexToRgbTriplet(hex) {
   if (!hex || typeof hex !== 'string') return null;
@@ -27,33 +29,56 @@ function applyThemeFromSettings(settings) {
   });
 }
 
-export function StoreProvider({ children }) {
-  const [settings, setSettings] = useState({});
-  const [categories, setCategories] = useState([]);
-  const [brands, setBrands] = useState([]);
-  const [banners, setBanners] = useState([]);
-  const [homeSections, setHomeSections] = useState([]);
-  const [cmsPages, setCmsPages] = useState([]);
-  const [loading, setLoading] = useState(true);
+function readStoredBootstrap() {
+  try {
+    const raw = sessionStorage.getItem(BOOTSTRAP_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed?.data || !parsed.savedAt || Date.now() - parsed.savedAt > BOOTSTRAP_STORAGE_TTL_MS) {
+      return null;
+    }
+    return parsed.data;
+  } catch {
+    return null;
+  }
+}
 
-  const loadStoreData = useCallback(async () => {
+function writeStoredBootstrap(data) {
+  try {
+    sessionStorage.setItem(BOOTSTRAP_STORAGE_KEY, JSON.stringify({ savedAt: Date.now(), data }));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function StoreProvider({ children }) {
+  const cachedInit = readStoredBootstrap();
+  const [settings, setSettings] = useState(() => {
+    if (cachedInit?.settings) applyThemeFromSettings(cachedInit.settings);
+    return cachedInit?.settings || {};
+  });
+  const [categories, setCategories] = useState(() => cachedInit?.categories || []);
+  const [brands, setBrands] = useState(() => cachedInit?.brands || []);
+  const [banners, setBanners] = useState(() => cachedInit?.banners || []);
+  const [homeSections, setHomeSections] = useState(() => cachedInit?.homeSections || []);
+  const [cmsPages, setCmsPages] = useState(() => cachedInit?.pages || []);
+  const [catalogProducts, setCatalogProducts] = useState(() => cachedInit?.products || []);
+  const [loading, setLoading] = useState(() => !cachedInit);
+
+  const loadStoreData = useCallback(async (forceFresh = false) => {
     try {
-      const [settingsRes, catRes, brandRes, bannerRes, sectionsRes, pagesRes] = await Promise.all([
-        api.get('/settings/public'),
-        api.get('/categories'),
-        api.get('/brands'),
-        api.get('/banners'),
-        api.get('/sections?page=home'),
-        api.get('/pages'),
-      ]);
-      const nextSettings = settingsRes.settings || {};
+      if (forceFresh) clearApiCache();
+      const data = await api.get('/bootstrap', { bypassCache: forceFresh });
+      const nextSettings = data.settings || {};
       setSettings(nextSettings);
       applyThemeFromSettings(nextSettings);
-      setCategories(catRes.categories || []);
-      setBrands(brandRes.brands || []);
-      setBanners(bannerRes.banners || []);
-      setHomeSections(sectionsRes.sections || []);
-      setCmsPages(pagesRes.pages || []);
+      setCategories(data.categories || []);
+      setBrands(data.brands || []);
+      setBanners(data.banners || []);
+      setHomeSections(data.homeSections || []);
+      setCmsPages(data.pages || []);
+      setCatalogProducts(data.products || []);
+      writeStoredBootstrap(data);
     } catch (err) {
       console.error('Store bootstrap error:', err);
     } finally {
@@ -62,8 +87,10 @@ export function StoreProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    loadStoreData();
+    loadStoreData(false);
   }, [loadStoreData]);
+
+  const refreshStore = useCallback(() => loadStoreData(true), [loadStoreData]);
 
   return (
     <StoreContext.Provider
@@ -74,8 +101,9 @@ export function StoreProvider({ children }) {
         banners,
         homeSections,
         cmsPages,
+        catalogProducts,
         loading,
-        refreshStore: loadStoreData,
+        refreshStore,
       }}
     >
       {children}

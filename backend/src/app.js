@@ -13,6 +13,7 @@ const { apiLimiter } = require('./middleware/rateLimit');
 const { UPLOADS_DIR } = require('./middleware/upload');
 const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
 const { getSitemap, getRobots } = require('./controllers/seoController');
+const { invalidateCatalogCache } = require('./utils/cache');
 
 const app = express();
 
@@ -56,9 +57,42 @@ app.use('/uploads', express.static(UPLOADS_DIR, { maxAge: '7d' }));
 app.get('/sitemap.xml', getSitemap);
 app.get('/robots.txt', getRobots);
 
-// REST API (disable caching so Admin CMS / Catalog updates show immediately)
-app.use('/api', (_req, res, next) => {
-  res.setHeader('Cache-Control', 'no-store');
+const PUBLIC_CACHEABLE_API_PREFIXES = [
+  '/bootstrap',
+  '/products',
+  '/categories',
+  '/brands',
+  '/banners',
+  '/sections',
+  '/pages',
+  '/settings/public',
+];
+
+function isPublicCacheableGet(req) {
+  if (req.method !== 'GET') return false;
+  if (req.cookies?.zubys_token) return false;
+  if (req.query?.includeUnpublished === 'true' || req.query?.includeInactive === 'true') return false;
+  // Never cache /products/:numericId (admin endpoint)
+  if (/^\/products\/\d+$/.test(req.path)) return false;
+  return PUBLIC_CACHEABLE_API_PREFIXES.some((p) => req.path === p || req.path.startsWith(`${p}/`));
+}
+
+// REST API with Edge CDN + in-memory cache for public catalog GETs, instant no-store for auth/admin/writes
+app.use('/api', (req, res, next) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') {
+    res.setHeader('Cache-Control', 'no-store');
+    res.on('finish', () => {
+      if (res.statusCode >= 200 && res.statusCode < 400) {
+        invalidateCatalogCache();
+      }
+    });
+  } else if (isPublicCacheableGet(req)) {
+    res.setHeader('Cache-Control', 'public, max-age=15, s-maxage=60, stale-while-revalidate=600');
+    res.setHeader('CDN-Cache-Control', 'public, s-maxage=60, stale-while-revalidate=600');
+    res.setHeader('Vary', 'Cookie, Accept-Encoding');
+  } else {
+    res.setHeader('Cache-Control', 'no-store');
+  }
   next();
 }, apiLimiter, apiRoutes);
 

@@ -216,7 +216,6 @@ function HeroBannerBlock({ section }) {
   const totalSlides = slides.length;
   const hasMultiple = totalSlides > 1;
   const [activeIndex, setActiveIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
   const touchStartX = useRef(null);
 
   useEffect(() => {
@@ -224,15 +223,15 @@ function HeroBannerBlock({ section }) {
   }, [totalSlides, activeIndex]);
 
   const autoplayEnabled = hasMultiple && c.autoplay !== false;
-  const intervalMs = Math.max(2000, Number(c.autoplayInterval) || 5000);
+  const intervalMs = Math.max(1000, Number(c.autoplayInterval) || 1500);
 
   useEffect(() => {
-    if (!autoplayEnabled || paused) return undefined;
+    if (!autoplayEnabled) return undefined;
     const timer = window.setInterval(() => {
       setActiveIndex((prev) => (prev + 1) % totalSlides);
     }, intervalMs);
     return () => window.clearInterval(timer);
-  }, [autoplayEnabled, paused, totalSlides, intervalMs]);
+  }, [autoplayEnabled, totalSlides, intervalMs, activeIndex]);
 
   const goPrev = () => setActiveIndex((prev) => (prev - 1 + totalSlides) % totalSlides);
   const goNext = () => setActiveIndex((prev) => (prev + 1) % totalSlides);
@@ -262,8 +261,6 @@ function HeroBannerBlock({ section }) {
   return (
     <section
       className="relative w-full overflow-hidden bg-[#C7BCB0] select-none"
-      onMouseEnter={() => hasMultiple && setPaused(true)}
-      onMouseLeave={() => hasMultiple && setPaused(false)}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
       aria-roledescription={hasMultiple ? 'carousel' : undefined}
@@ -273,10 +270,10 @@ function HeroBannerBlock({ section }) {
         <AnimatePresence mode="sync" initial={false}>
           <motion.picture
             key={`hero-img-${activeIndex}-${current.desktopImage}`}
-            initial={{ scale: 1.04, opacity: 0 }}
+            initial={{ scale: 1.03, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.75, ease: EASE_LUXURY }}
+            transition={{ duration: 0.45, ease: EASE_LUXURY }}
             className="absolute inset-0 w-full h-full"
           >
             {current.mobileImage && <source media="(max-width: 767px)" srcSet={current.mobileImage} />}

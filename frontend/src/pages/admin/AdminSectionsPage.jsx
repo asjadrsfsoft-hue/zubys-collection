@@ -29,7 +29,7 @@ const SECTION_TEMPLATES = [
     defaultContent: {
       mode: 'single',
       autoplay: true,
-      autoplayInterval: 5000,
+      autoplayInterval: 1500,
       showArrows: true,
       showDots: true,
       description: 'DISCOVER TIMELESS PAKISTANI CRAFTSMANSHIP & MODERN SILHOUETTES',
@@ -618,7 +618,7 @@ export default function AdminSectionsPage() {
                           ...(f.content || {}),
                           mode: 'slider',
                           autoplay: f.content?.autoplay !== false,
-                          autoplayInterval: Number(f.content?.autoplayInterval) || 5000,
+                          autoplayInterval: Number(f.content?.autoplayInterval) || 1500,
                           showArrows: f.content?.showArrows !== false,
                           showDots: f.content?.showDots !== false,
                           slides: starterSlides,
@@ -827,15 +827,17 @@ export default function AdminSectionsPage() {
                               <div>
                                 <label className="block text-[11px] font-semibold text-neutral-500 mb-1">Slide Speed</label>
                                 <select
-                                  value={Number(form.content?.autoplayInterval) || 5000}
+                                  value={Number(form.content?.autoplayInterval) || 1500}
                                   onChange={(e) => setContentField('autoplayInterval', Number(e.target.value))}
                                   className="input-luxury py-1.5 text-xs rounded"
                                 >
-                                  <option value={3000}>Fast (3 sec)</option>
-                                  <option value={4000}>Normal (4 sec)</option>
-                                  <option value={5000}>Balanced (5 sec)</option>
-                                  <option value={6500}>Relaxed (6.5 sec)</option>
-                                  <option value={8000}>Slow (8 sec)</option>
+                                  <option value={1500}>1.5 sec (Auto Fast)</option>
+                                  <option value={2000}>2 sec</option>
+                                  <option value={3000}>3 sec</option>
+                                  <option value={4000}>4 sec</option>
+                                  <option value={5000}>5 sec</option>
+                                  <option value={6500}>6.5 sec</option>
+                                  <option value={8000}>8 sec</option>
                                 </select>
                               </div>
                               <label className="flex items-center gap-2 text-xs font-medium pt-4">

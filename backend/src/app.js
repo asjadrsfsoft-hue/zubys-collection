@@ -89,7 +89,7 @@ app.use('/api', (req, res, next) => {
   } else if (isPublicCacheableGet(req)) {
     res.setHeader('Cache-Control', 'public, max-age=15, s-maxage=60, stale-while-revalidate=600');
     res.setHeader('CDN-Cache-Control', 'public, s-maxage=60, stale-while-revalidate=600');
-    res.setHeader('Vary', 'Cookie, Accept-Encoding');
+    res.setHeader('Vary', 'Accept-Encoding');
   } else {
     res.setHeader('Cache-Control', 'no-store');
   }

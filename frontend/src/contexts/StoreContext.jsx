@@ -68,7 +68,8 @@ export function StoreProvider({ children }) {
   const loadStoreData = useCallback(async (forceFresh = false) => {
     try {
       if (forceFresh) clearApiCache();
-      const data = await api.get('/bootstrap', { bypassCache: forceFresh });
+      const endpoint = forceFresh ? `/bootstrap?_t=${Date.now()}` : '/bootstrap';
+      const data = await api.get(endpoint, { bypassCache: forceFresh });
       const nextSettings = data.settings || {};
       setSettings(nextSettings);
       applyThemeFromSettings(nextSettings);

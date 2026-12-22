@@ -22,17 +22,23 @@ import { useStore } from '../../contexts/StoreContext';
 const SECTION_TEMPLATES = [
   {
     type: 'HERO',
-    label: 'Hero Campaign Banner',
-    desc: 'Full-width editorial fashion hero with desktop/mobile imagery, headline & CTA.',
+    label: 'Hero Campaign Banner / Slider',
+    desc: 'Full-width editorial hero: switch anytime between Single Image or Multi-Image Slider (2, 3, 4+ slides).',
     defaultTitle: 'NEW SEASON EDIT',
     defaultSubtitle: 'LIMITED EDITION',
     defaultContent: {
+      mode: 'single',
+      autoplay: true,
+      autoplayInterval: 5000,
+      showArrows: true,
+      showDots: true,
       description: 'DISCOVER TIMELESS PAKISTANI CRAFTSMANSHIP & MODERN SILHOUETTES',
       ctaText: 'SHOP NOW',
       ctaUrl: '/new-in',
       desktopImage: '/images/campaigns/hero-desktop.webp',
       mobileImage: '/images/campaigns/hero-desktop.webp',
       align: 'left',
+      slides: [],
     },
   },
   {
@@ -449,6 +455,13 @@ export default function AdminSectionsPage() {
                         >
                           {sec.isActive ? 'Visible' : 'Hidden'}
                         </span>
+                        {sec.sectionType === 'HERO' && (
+                          <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
+                            {sec.content?.mode === 'slider' && sec.content?.slides?.length > 1
+                              ? `Slider · ${sec.content.slides.length} Slides`
+                              : 'Single Image'}
+                          </span>
+                        )}
                       </div>
                       <h3 className="font-serif text-lg font-semibold text-charcoal mt-1 truncate">
                         {sec.title}
@@ -569,35 +582,439 @@ export default function AdminSectionsPage() {
                   </div>
                 )}
 
-                {/* HERO Fields */}
-                {form.sectionType === 'HERO' && (
-                  <div className="space-y-3 border-t border-softgray pt-4">
-                    <input placeholder="Description text" value={form.content?.description || ''} onChange={(e) => setContentField('description', e.target.value)} className="input-luxury rounded" />
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <input placeholder="CTA Button Text" value={form.content?.ctaText || ''} onChange={(e) => setContentField('ctaText', e.target.value)} className="input-luxury rounded" />
-                      <input placeholder="CTA Link (/sale, /shop)" value={form.content?.ctaUrl || ''} onChange={(e) => setContentField('ctaUrl', e.target.value)} className="input-luxury rounded" />
-                      <select value={form.content?.align || 'left'} onChange={(e) => setContentField('align', e.target.value)} className="input-luxury rounded">
-                        <option value="left">Text Left</option>
-                        <option value="center">Text Center</option>
-                        <option value="right">Text Right</option>
-                      </select>
+                {/* HERO Fields — Single Image OR Multi-Slide Slider */}
+                {form.sectionType === 'HERO' && (() => {
+                  const heroMode = form.content?.mode === 'slider' ? 'slider' : 'single';
+                  const slides = Array.isArray(form.content?.slides) ? form.content.slides : [];
+
+                  const switchHeroMode = (nextMode) => {
+                    if (nextMode === 'slider' && slides.length === 0) {
+                      // Seed 2 starter slides preserving existing single hero as Slide 1
+                      const starterSlides = [
+                        {
+                          title: form.title || 'UP TO 70% OFF',
+                          subtitle: form.subtitle || 'THE ALL-BRANDS EDIT',
+                          description: form.content?.description || "UNMISSABLE DEALS ON PAKISTAN'S TOP DESIGNER BRANDS",
+                          ctaText: form.content?.ctaText || 'SHOP NOW',
+                          ctaUrl: form.content?.ctaUrl || '/sale',
+                          align: form.content?.align || 'left',
+                          desktopImage: form.content?.desktopImage || '/images/campaigns/hero-desktop.webp',
+                          mobileImage: form.content?.mobileImage || '',
+                        },
+                        {
+                          title: "LADIES DESIGNER EDIT",
+                          subtitle: 'NEW ARRIVALS',
+                          description: 'LUXURY PRET, EMBROIDERED LAWN & FESTIVE FORMALS',
+                          ctaText: 'SHOP LADIES',
+                          ctaUrl: '/ladies',
+                          align: 'left',
+                          desktopImage: '/images/campaigns/promo-lawn.webp',
+                          mobileImage: '',
+                        },
+                      ];
+                      setForm((f) => ({
+                        ...f,
+                        content: {
+                          ...(f.content || {}),
+                          mode: 'slider',
+                          autoplay: f.content?.autoplay !== false,
+                          autoplayInterval: Number(f.content?.autoplayInterval) || 5000,
+                          showArrows: f.content?.showArrows !== false,
+                          showDots: f.content?.showDots !== false,
+                          slides: starterSlides,
+                        },
+                      }));
+                    } else {
+                      setContentField('mode', nextMode);
+                    }
+                  };
+
+                  const updateSlide = (idx, patch) => {
+                    const next = [...slides];
+                    next[idx] = { ...next[idx], ...patch };
+                    setContentField('slides', next);
+                  };
+
+                  const addSlide = () => {
+                    const sampleImages = [
+                      '/images/campaigns/hero-desktop.webp',
+                      '/images/campaigns/promo-lawn.webp',
+                      '/images/campaigns/promo-suiting.webp',
+                      '/images/campaigns/cat-western.webp',
+                    ];
+                    setContentField('slides', [
+                      ...slides,
+                      {
+                        title: `SLIDE ${slides.length + 1} HEADLINE`,
+                        subtitle: 'NEW COLLECTION',
+                        description: "DISCOVER PAKISTAN'S FINEST DESIGNER WEAR",
+                        ctaText: 'SHOP NOW',
+                        ctaUrl: '/shop',
+                        align: 'left',
+                        desktopImage: sampleImages[slides.length % sampleImages.length],
+                        mobileImage: '',
+                      },
+                    ]);
+                  };
+
+                  const setSlideCountPreset = (count) => {
+                    const samplePresets = [
+                      {
+                        title: form.title || 'UP TO 70% OFF',
+                        subtitle: form.subtitle || 'THE ALL-BRANDS EDIT',
+                        description: form.content?.description || "UNMISSABLE DEALS ON PAKISTAN'S TOP DESIGNER BRANDS",
+                        ctaText: form.content?.ctaText || 'SHOP NOW',
+                        ctaUrl: form.content?.ctaUrl || '/sale',
+                        align: form.content?.align || 'left',
+                        desktopImage: form.content?.desktopImage || '/images/campaigns/hero-desktop.webp',
+                        mobileImage: form.content?.mobileImage || '',
+                      },
+                      {
+                        title: 'DESIGNER LAWN & PRET',
+                        subtitle: "WOMEN'S COLLECTION",
+                        description: 'EMBROIDERED LAWN, CHIFFON & FESTIVE READY-TO-WEAR',
+                        ctaText: 'SHOP LADIES',
+                        ctaUrl: '/ladies',
+                        align: 'left',
+                        desktopImage: '/images/campaigns/promo-lawn.webp',
+                        mobileImage: '',
+                      },
+                      {
+                        title: 'LAWRENCEPUR & GENTS SUITING',
+                        subtitle: "MEN'S COLLECTION",
+                        description: 'TAILORED KURTAS, WAISTCOATS & TROPICAL WOOL SUITS',
+                        ctaText: 'SHOP GENTS',
+                        ctaUrl: '/gents',
+                        align: 'left',
+                        desktopImage: '/images/campaigns/promo-suiting.webp',
+                        mobileImage: '',
+                      },
+                      {
+                        title: 'WESTERN & SMART CASUALS',
+                        subtitle: 'CONTEMPORARY EDIT',
+                        description: 'MODERN CO-ORDS, OVERSHIRTS & TAILORED BLAZERS',
+                        ctaText: 'SHOP WESTERN',
+                        ctaUrl: '/western',
+                        align: 'left',
+                        desktopImage: '/images/campaigns/cat-western.webp',
+                        mobileImage: '',
+                      },
+                    ];
+                    let next = [...slides];
+                    if (next.length > count) {
+                      next = next.slice(0, count);
+                    } else {
+                      while (next.length < count) {
+                        next.push(samplePresets[next.length % samplePresets.length]);
+                      }
+                    }
+                    setContentField('slides', next);
+                  };
+
+                  const moveSlide = (idx, dir) => {
+                    const target = idx + dir;
+                    if (target < 0 || target >= slides.length) return;
+                    const next = [...slides];
+                    const [item] = next.splice(idx, 1);
+                    next.splice(target, 0, item);
+                    setContentField('slides', next);
+                  };
+
+                  const removeSlide = (idx) => {
+                    if (slides.length <= 1) return;
+                    setContentField('slides', slides.filter((_, i) => i !== idx));
+                  };
+
+                  return (
+                    <div className="space-y-4 border-t border-softgray pt-4">
+                      {/* Mode Switcher */}
+                      <div>
+                        <label className="block text-xs font-bold uppercase tracking-wider text-charcoal mb-2">
+                          Hero Display Mode
+                        </label>
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() => switchHeroMode('single')}
+                            className={`p-3 rounded-lg border text-left transition-all ${
+                              heroMode === 'single'
+                                ? 'border-burgundy bg-burgundy-50/60 text-burgundy shadow-sm'
+                                : 'border-softgray bg-white text-neutral-600 hover:border-charcoal'
+                            }`}
+                          >
+                            <p className="text-xs font-bold uppercase tracking-wider">Single Hero Image</p>
+                            <p className="text-[11px] opacity-80 mt-0.5">Classic static full-width luxury banner</p>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => switchHeroMode('slider')}
+                            className={`p-3 rounded-lg border text-left transition-all ${
+                              heroMode === 'slider'
+                                ? 'border-burgundy bg-burgundy-50/60 text-burgundy shadow-sm'
+                                : 'border-softgray bg-white text-neutral-600 hover:border-charcoal'
+                            }`}
+                          >
+                            <p className="text-xs font-bold uppercase tracking-wider">Multi-Image Slider</p>
+                            <p className="text-[11px] opacity-80 mt-0.5">Run 2, 3, 4 or more sliding banners</p>
+                          </button>
+                        </div>
+                      </div>
+
+                      {heroMode === 'single' ? (
+                        <div className="space-y-3">
+                          <input placeholder="Description text" value={form.content?.description || ''} onChange={(e) => setContentField('description', e.target.value)} className="input-luxury rounded" />
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <input placeholder="CTA Button Text" value={form.content?.ctaText || ''} onChange={(e) => setContentField('ctaText', e.target.value)} className="input-luxury rounded" />
+                            <input placeholder="CTA Link (/sale, /shop)" value={form.content?.ctaUrl || ''} onChange={(e) => setContentField('ctaUrl', e.target.value)} className="input-luxury rounded" />
+                            <select value={form.content?.align || 'left'} onChange={(e) => setContentField('align', e.target.value)} className="input-luxury rounded">
+                              <option value="left">Text Left</option>
+                              <option value="center">Text Center</option>
+                              <option value="right">Text Right</option>
+                            </select>
+                          </div>
+                          {form.content?.desktopImage && (
+                            <img src={form.content.desktopImage} alt="Hero preview" className="w-full h-36 object-cover rounded-lg border border-softgray" />
+                          )}
+                          <div className="flex gap-2">
+                            <input placeholder="Desktop Image URL" value={form.content?.desktopImage || ''} onChange={(e) => setContentField('desktopImage', e.target.value)} className="input-luxury rounded flex-1" />
+                            <label className="btn-outline py-2 px-3 text-xs cursor-pointer rounded shrink-0">
+                              <Upload className="w-3.5 h-3.5" /> {uploadingField === 'heroDesk' ? '...' : 'Upload'}
+                              <input type="file" accept="image/*" onChange={(e) => uploadImage(e.target.files?.[0], (u) => setContentField('desktopImage', u), 'heroDesk')} className="hidden" />
+                            </label>
+                          </div>
+                          <div className="flex gap-2">
+                            <input placeholder="Mobile Image URL (optional)" value={form.content?.mobileImage || ''} onChange={(e) => setContentField('mobileImage', e.target.value)} className="input-luxury rounded flex-1" />
+                            <label className="btn-outline py-2 px-3 text-xs cursor-pointer rounded shrink-0">
+                              <Upload className="w-3.5 h-3.5" /> {uploadingField === 'heroMob' ? '...' : 'Upload'}
+                              <input type="file" accept="image/*" onChange={(e) => uploadImage(e.target.files?.[0], (u) => setContentField('mobileImage', u), 'heroMob')} className="hidden" />
+                            </label>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="space-y-4">
+                          {/* Slider Settings Bar */}
+                          <div className="p-3.5 bg-ivory rounded-lg border border-softgray space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-xs font-bold uppercase tracking-wider text-charcoal">
+                                Quick Slide Count ({slides.length} active)
+                              </span>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {[2, 3, 4].map((num) => (
+                                  <button
+                                    key={num}
+                                    type="button"
+                                    onClick={() => setSlideCountPreset(num)}
+                                    className={`px-2.5 py-1 text-[11px] font-bold rounded border transition-colors ${
+                                      slides.length === num
+                                        ? 'bg-burgundy text-white border-burgundy'
+                                        : 'bg-white text-charcoal border-softgray hover:border-burgundy'
+                                    }`}
+                                  >
+                                    {num} Slides
+                                  </button>
+                                ))}
+                                <button
+                                  type="button"
+                                  onClick={addSlide}
+                                  className="px-2.5 py-1 text-[11px] font-bold rounded bg-charcoal text-white hover:bg-burgundy inline-flex items-center gap-1"
+                                >
+                                  <Plus className="w-3 h-3" /> Add Slide
+                                </button>
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-softgray/70">
+                              <div>
+                                <label className="block text-[11px] font-semibold text-neutral-500 mb-1">Slide Speed</label>
+                                <select
+                                  value={Number(form.content?.autoplayInterval) || 5000}
+                                  onChange={(e) => setContentField('autoplayInterval', Number(e.target.value))}
+                                  className="input-luxury py-1.5 text-xs rounded"
+                                >
+                                  <option value={3000}>Fast (3 sec)</option>
+                                  <option value={4000}>Normal (4 sec)</option>
+                                  <option value={5000}>Balanced (5 sec)</option>
+                                  <option value={6500}>Relaxed (6.5 sec)</option>
+                                  <option value={8000}>Slow (8 sec)</option>
+                                </select>
+                              </div>
+                              <label className="flex items-center gap-2 text-xs font-medium pt-4">
+                                <input
+                                  type="checkbox"
+                                  checked={form.content?.autoplay !== false}
+                                  onChange={(e) => setContentField('autoplay', e.target.checked)}
+                                  className="accent-burgundy"
+                                />
+                                Autoplay Slider
+                              </label>
+                              <div className="flex items-center gap-4 pt-4">
+                                <label className="flex items-center gap-1.5 text-xs font-medium">
+                                  <input
+                                    type="checkbox"
+                                    checked={form.content?.showArrows !== false}
+                                    onChange={(e) => setContentField('showArrows', e.target.checked)}
+                                    className="accent-burgundy"
+                                  />
+                                  Arrows
+                                </label>
+                                <label className="flex items-center gap-1.5 text-xs font-medium">
+                                  <input
+                                    type="checkbox"
+                                    checked={form.content?.showDots !== false}
+                                    onChange={(e) => setContentField('showDots', e.target.checked)}
+                                    className="accent-burgundy"
+                                  />
+                                  Dots
+                                </label>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Individual Slides */}
+                          <div className="space-y-3">
+                            {slides.map((slide, idx) => (
+                              <div key={idx} className="p-3.5 bg-white rounded-lg border border-softgray space-y-2.5 shadow-sm">
+                                <div className="flex items-center justify-between gap-2 pb-2 border-b border-softgray/70">
+                                  <span className="text-xs font-bold uppercase tracking-wider text-burgundy">
+                                    Slide #{idx + 1}
+                                  </span>
+                                  <div className="flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      disabled={idx === 0}
+                                      onClick={() => moveSlide(idx, -1)}
+                                      className="p-1 border border-softgray rounded hover:bg-ivory disabled:opacity-30"
+                                      title="Move slide up"
+                                    >
+                                      <ArrowUp className="w-3 h-3" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={idx === slides.length - 1}
+                                      onClick={() => moveSlide(idx, 1)}
+                                      className="p-1 border border-softgray rounded hover:bg-ivory disabled:opacity-30"
+                                      title="Move slide down"
+                                    >
+                                      <ArrowDown className="w-3 h-3" />
+                                    </button>
+                                    {slides.length > 1 && (
+                                      <button
+                                        type="button"
+                                        onClick={() => removeSlide(idx)}
+                                        className="p-1 border border-softgray rounded text-rose-600 hover:bg-rose-50"
+                                        title="Remove slide"
+                                      >
+                                        <Trash2 className="w-3 h-3" />
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-start">
+                                  <div className="sm:col-span-4">
+                                    <div className="aspect-[16/10] bg-ivory rounded overflow-hidden border border-softgray">
+                                      {slide.desktopImage ? (
+                                        <img src={slide.desktopImage} alt={slide.title || `Slide ${idx + 1}`} className="w-full h-full object-cover" />
+                                      ) : (
+                                        <div className="w-full h-full flex items-center justify-center text-[11px] text-neutral-400">No Image</div>
+                                      )}
+                                    </div>
+                                  </div>
+                                  <div className="sm:col-span-8 space-y-2">
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                      <input
+                                        placeholder="Slide Headline"
+                                        value={slide.title || ''}
+                                        onChange={(e) => updateSlide(idx, { title: e.target.value })}
+                                        className="input-luxury py-1.5 text-xs rounded"
+                                      />
+                                      <input
+                                        placeholder="Slide Eyebrow / Subtitle"
+                                        value={slide.subtitle || ''}
+                                        onChange={(e) => updateSlide(idx, { subtitle: e.target.value })}
+                                        className="input-luxury py-1.5 text-xs rounded"
+                                      />
+                                    </div>
+                                    <input
+                                      placeholder="Slide Description"
+                                      value={slide.description || ''}
+                                      onChange={(e) => updateSlide(idx, { description: e.target.value })}
+                                      className="input-luxury py-1.5 text-xs rounded"
+                                    />
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                      <input
+                                        placeholder="Button Text"
+                                        value={slide.ctaText || ''}
+                                        onChange={(e) => updateSlide(idx, { ctaText: e.target.value })}
+                                        className="input-luxury py-1.5 text-xs rounded"
+                                      />
+                                      <input
+                                        placeholder="Link (/ladies, /sale)"
+                                        value={slide.ctaUrl || ''}
+                                        onChange={(e) => updateSlide(idx, { ctaUrl: e.target.value })}
+                                        className="input-luxury py-1.5 text-xs rounded"
+                                      />
+                                      <select
+                                        value={slide.align || 'left'}
+                                        onChange={(e) => updateSlide(idx, { align: e.target.value })}
+                                        className="input-luxury py-1.5 text-xs rounded"
+                                      >
+                                        <option value="left">Text Left</option>
+                                        <option value="center">Text Center</option>
+                                        <option value="right">Text Right</option>
+                                      </select>
+                                    </div>
+                                  </div>
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                                  <div className="flex gap-1.5">
+                                    <input
+                                      placeholder="Desktop Image URL"
+                                      value={slide.desktopImage || ''}
+                                      onChange={(e) => updateSlide(idx, { desktopImage: e.target.value })}
+                                      className="input-luxury py-1.5 text-xs rounded flex-1"
+                                    />
+                                    <label className="btn-outline py-1.5 px-2.5 text-[11px] cursor-pointer rounded shrink-0">
+                                      <Upload className="w-3 h-3" /> {uploadingField === `slideDesk-${idx}` ? '...' : 'Desktop'}
+                                      <input
+                                        type="file"
+                                        accept="image/*"
+                                        onChange={(e) =>
+                                          uploadImage(e.target.files?.[0], (u) => updateSlide(idx, { desktopImage: u }), `slideDesk-${idx}`)
+                                        }
+                                        className="hidden"
+                                      />
+                                    </label>
+                                  </div>
+                                  <div className="flex gap-1.5">
+                                    <input
+                                      placeholder="Mobile Image URL (optional)"
+                                      value={slide.mobileImage || ''}
+                                      onChange={(e) => updateSlide(idx, { mobileImage: e.target.value })}
+                                      className="input-luxury py-1.5 text-xs rounded flex-1"
+                                    />
+                                    <label className="btn-outline py-1.5 px-2.5 text-[11px] cursor-pointer rounded shrink-0">
+                                      <Upload className="w-3 h-3" /> {uploadingField === `slideMob-${idx}` ? '...' : 'Mobile'}
+                                      <input
+                                        type="file"
+                                        accept="image/*"
+                                        onChange={(e) =>
+                                          uploadImage(e.target.files?.[0], (u) => updateSlide(idx, { mobileImage: u }), `slideMob-${idx}`)
+                                        }
+                                        className="hidden"
+                                      />
+                                    </label>
+                                  </div>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     </div>
-                    <div className="flex gap-2">
-                      <input placeholder="Desktop Image URL" value={form.content?.desktopImage || ''} onChange={(e) => setContentField('desktopImage', e.target.value)} className="input-luxury rounded flex-1" />
-                      <label className="btn-outline py-2 px-3 text-xs cursor-pointer rounded shrink-0">
-                        <Upload className="w-3.5 h-3.5" /> {uploadingField === 'heroDesk' ? '...' : 'Upload'}
-                        <input type="file" accept="image/*" onChange={(e) => uploadImage(e.target.files?.[0], (u) => setContentField('desktopImage', u), 'heroDesk')} className="hidden" />
-                      </label>
-                    </div>
-                    <div className="flex gap-2">
-                      <input placeholder="Mobile Image URL (optional)" value={form.content?.mobileImage || ''} onChange={(e) => setContentField('mobileImage', e.target.value)} className="input-luxury rounded flex-1" />
-                      <label className="btn-outline py-2 px-3 text-xs cursor-pointer rounded shrink-0">
-                        <Upload className="w-3.5 h-3.5" /> {uploadingField === 'heroMob' ? '...' : 'Upload'}
-                        <input type="file" accept="image/*" onChange={(e) => uploadImage(e.target.files?.[0], (u) => setContentField('mobileImage', u), 'heroMob')} className="hidden" />
-                      </label>
-                    </div>
-                  </div>
-                )}
+                  );
+                })()}
 
                 {/* CATEGORY_GRID Fields */}
                 {form.sectionType === 'CATEGORY_GRID' && (

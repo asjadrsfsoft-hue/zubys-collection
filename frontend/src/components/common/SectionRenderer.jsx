@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { ArrowRight, Truck, ShieldCheck, RotateCcw, Sparkles, Star, Award } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { ArrowRight, ChevronLeft, ChevronRight, Truck, ShieldCheck, RotateCcw, Sparkles, Star, Award } from 'lucide-react';
 import ProductCard from '../products/ProductCard';
 import { ProductGridSkeleton } from '../common/LoadingSkeleton';
 import { useStore } from '../../contexts/StoreContext';
@@ -182,6 +182,217 @@ function FeaturedProductsBlock({ section }) {
   );
 }
 
+function HeroBannerBlock({ section }) {
+  const c = section.content || {};
+  const isSliderMode = c.mode === 'slider' && Array.isArray(c.slides) && c.slides.length > 0;
+
+  const slides = useMemo(() => {
+    if (isSliderMode) {
+      return c.slides.map((s) => ({
+        title: s.title || section.title,
+        subtitle: s.subtitle !== undefined && s.subtitle !== '' ? s.subtitle : section.subtitle,
+        description: s.description !== undefined ? s.description : c.description,
+        ctaText: s.ctaText !== undefined ? s.ctaText : c.ctaText,
+        ctaUrl: s.ctaUrl || c.ctaUrl || '/sale',
+        align: s.align || c.align || 'left',
+        desktopImage: s.desktopImage || c.desktopImage || '/images/campaigns/hero-desktop.webp',
+        mobileImage: s.mobileImage || s.desktopImage || c.mobileImage || '',
+      }));
+    }
+    return [
+      {
+        title: section.title,
+        subtitle: section.subtitle,
+        description: c.description,
+        ctaText: c.ctaText,
+        ctaUrl: c.ctaUrl || '/sale',
+        align: c.align || 'left',
+        desktopImage: c.desktopImage || '/images/campaigns/hero-desktop.webp',
+        mobileImage: c.mobileImage || '',
+      },
+    ];
+  }, [isSliderMode, c, section.title, section.subtitle]);
+
+  const totalSlides = slides.length;
+  const hasMultiple = totalSlides > 1;
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const touchStartX = useRef(null);
+
+  useEffect(() => {
+    if (activeIndex >= totalSlides) setActiveIndex(0);
+  }, [totalSlides, activeIndex]);
+
+  const autoplayEnabled = hasMultiple && c.autoplay !== false;
+  const intervalMs = Math.max(2000, Number(c.autoplayInterval) || 5000);
+
+  useEffect(() => {
+    if (!autoplayEnabled || paused) return undefined;
+    const timer = window.setInterval(() => {
+      setActiveIndex((prev) => (prev + 1) % totalSlides);
+    }, intervalMs);
+    return () => window.clearInterval(timer);
+  }, [autoplayEnabled, paused, totalSlides, intervalMs]);
+
+  const goPrev = () => setActiveIndex((prev) => (prev - 1 + totalSlides) % totalSlides);
+  const goNext = () => setActiveIndex((prev) => (prev + 1) % totalSlides);
+
+  const handleTouchStart = (e) => {
+    if (!hasMultiple) return;
+    touchStartX.current = e.touches?.[0]?.clientX ?? null;
+  };
+
+  const handleTouchEnd = (e) => {
+    if (!hasMultiple || touchStartX.current === null) return;
+    const endX = e.changedTouches?.[0]?.clientX ?? touchStartX.current;
+    const delta = endX - touchStartX.current;
+    touchStartX.current = null;
+    if (Math.abs(delta) > 45) {
+      if (delta < 0) goNext();
+      else goPrev();
+    }
+  };
+
+  const current = slides[activeIndex] || slides[0];
+  const alignRight = current.align === 'right';
+  const alignCenter = current.align === 'center';
+  const showArrows = hasMultiple && c.showArrows !== false;
+  const showDots = hasMultiple && c.showDots !== false;
+
+  return (
+    <section
+      className="relative w-full overflow-hidden bg-[#C7BCB0] select-none"
+      onMouseEnter={() => hasMultiple && setPaused(true)}
+      onMouseLeave={() => hasMultiple && setPaused(false)}
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
+      aria-roledescription={hasMultiple ? 'carousel' : undefined}
+      aria-label={section.title || 'Hero banner'}
+    >
+      <div className="relative min-h-[460px] sm:min-h-[540px] lg:min-h-[600px] xl:min-h-[650px] flex items-center">
+        <AnimatePresence mode="sync" initial={false}>
+          <motion.picture
+            key={`hero-img-${activeIndex}-${current.desktopImage}`}
+            initial={{ scale: 1.04, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.75, ease: EASE_LUXURY }}
+            className="absolute inset-0 w-full h-full"
+          >
+            {current.mobileImage && <source media="(max-width: 767px)" srcSet={current.mobileImage} />}
+            <img
+              src={current.desktopImage}
+              alt={current.title}
+              fetchPriority={activeIndex === 0 ? 'high' : 'auto'}
+              decoding="async"
+              className="w-full h-full object-cover object-[72%_top] md:object-center"
+            />
+          </motion.picture>
+        </AnimatePresence>
+
+        <div className="absolute inset-0 bg-gradient-to-r from-black/60 via-black/30 to-transparent md:from-black/45 md:via-black/15 md:to-transparent pointer-events-none" />
+
+        <div
+          className={`container-luxury relative z-10 py-16 sm:py-20 flex ${
+            alignCenter ? 'justify-center text-center' : alignRight ? 'justify-end text-right' : 'justify-start text-left'
+          }`}
+        >
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={`hero-copy-${activeIndex}`}
+              initial="hidden"
+              animate="visible"
+              exit={{ opacity: 0, y: -8, transition: { duration: 0.25 } }}
+              className="max-w-xl text-white"
+            >
+              {current.subtitle && (
+                <motion.p
+                  variants={fadeUp}
+                  custom={0.05}
+                  className="text-xs sm:text-sm md:text-base font-medium uppercase tracking-[0.22em] text-white/95 mb-2.5"
+                >
+                  {current.subtitle}
+                </motion.p>
+              )}
+              <motion.h1
+                variants={fadeUp}
+                custom={0.14}
+                className="font-sans text-4xl sm:text-5xl md:text-6xl lg:text-[64px] font-bold uppercase tracking-[0.04em] leading-[1.05] text-white"
+              >
+                {current.title}
+              </motion.h1>
+              {current.description && (
+                <motion.p
+                  variants={fadeUp}
+                  custom={0.22}
+                  className={`mt-4 text-xs sm:text-sm md:text-[15px] font-medium uppercase tracking-[0.14em] text-white/90 max-w-md leading-relaxed ${
+                    alignCenter ? 'mx-auto' : ''
+                  }`}
+                >
+                  {current.description}
+                </motion.p>
+              )}
+              {current.ctaText && (
+                <motion.div variants={fadeUp} custom={0.3} className="mt-7">
+                  <Link
+                    to={current.ctaUrl || '/sale'}
+                    className="inline-flex items-center gap-3 bg-charcoal hover:bg-burgundy text-white px-7 py-3.5 text-xs font-semibold uppercase tracking-[0.18em] transition-all duration-300 shadow-lg group"
+                  >
+                    <span>{current.ctaText}</span>
+                    <ArrowRight className="w-4 h-4 transition-transform duration-300 group-hover:translate-x-1" />
+                  </Link>
+                </motion.div>
+              )}
+            </motion.div>
+          </AnimatePresence>
+        </div>
+
+        {/* Slider Arrows */}
+        {showArrows && (
+          <>
+            <button
+              type="button"
+              onClick={goPrev}
+              aria-label="Previous slide"
+              className="absolute left-3 sm:left-5 top-1/2 -translate-y-1/2 z-20 w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-black/35 hover:bg-burgundy text-white backdrop-blur-sm flex items-center justify-center transition-colors"
+            >
+              <ChevronLeft className="w-5 h-5" />
+            </button>
+            <button
+              type="button"
+              onClick={goNext}
+              aria-label="Next slide"
+              className="absolute right-3 sm:right-5 top-1/2 -translate-y-1/2 z-20 w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-black/35 hover:bg-burgundy text-white backdrop-blur-sm flex items-center justify-center transition-colors"
+            >
+              <ChevronRight className="w-5 h-5" />
+            </button>
+          </>
+        )}
+
+        {/* Slider Pagination Dots */}
+        {showDots && (
+          <div className="absolute bottom-5 inset-x-0 z-20 flex items-center justify-center gap-2">
+            {slides.map((_, idx) => {
+              const isActive = idx === activeIndex;
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => setActiveIndex(idx)}
+                  aria-label={`Go to slide ${idx + 1}`}
+                  className={`h-2 rounded-full transition-all duration-300 ${
+                    isActive ? 'w-8 bg-white shadow' : 'w-2 bg-white/55 hover:bg-white/85'
+                  }`}
+                />
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
 export default function SectionRenderer({ sections = [] }) {
   const { brands } = useStore();
   const featuredBrands = brands.filter((b) => b.isFeatured);
@@ -192,72 +403,8 @@ export default function SectionRenderer({ sections = [] }) {
         const c = section.content || {};
 
         switch (section.sectionType) {
-          case 'HERO': {
-            const alignRight = c.align === 'right';
-            const alignCenter = c.align === 'center';
-            return (
-              <section key={section.id} className="relative w-full overflow-hidden bg-[#C7BCB0]">
-                <div className="relative min-h-[460px] sm:min-h-[540px] lg:min-h-[600px] xl:min-h-[650px] flex items-center">
-                  <motion.picture
-                    initial={{ scale: 1.05, opacity: 0.85 }}
-                    animate={{ scale: 1, opacity: 1 }}
-                    transition={{ duration: 1.1, ease: EASE_LUXURY }}
-                    className="absolute inset-0 w-full h-full"
-                  >
-                    {c.mobileImage && <source media="(max-width: 767px)" srcSet={c.mobileImage} />}
-                    <img
-                      src={c.desktopImage || '/images/campaigns/hero-desktop.webp'}
-                      alt={section.title}
-                      fetchPriority="high"
-                      decoding="async"
-                      className="w-full h-full object-cover object-[72%_top] md:object-center"
-                    />
-                  </motion.picture>
-                  <div className="absolute inset-0 bg-gradient-to-r from-black/60 via-black/30 to-transparent md:from-black/45 md:via-black/15 md:to-transparent" />
-                  <div className={`container-luxury relative z-10 py-16 sm:py-20 flex ${alignCenter ? 'justify-center text-center' : alignRight ? 'justify-end text-right' : 'justify-start text-left'}`}>
-                    <motion.div initial="hidden" animate="visible" className="max-w-xl text-white">
-                      {section.subtitle && (
-                        <motion.p
-                          variants={fadeUp}
-                          custom={0.08}
-                          className="text-xs sm:text-sm md:text-base font-medium uppercase tracking-[0.22em] text-white/95 mb-2.5"
-                        >
-                          {section.subtitle}
-                        </motion.p>
-                      )}
-                      <motion.h1
-                        variants={fadeUp}
-                        custom={0.18}
-                        className="font-sans text-4xl sm:text-5xl md:text-6xl lg:text-[64px] font-bold uppercase tracking-[0.04em] leading-[1.05] text-white"
-                      >
-                        {section.title}
-                      </motion.h1>
-                      {c.description && (
-                        <motion.p
-                          variants={fadeUp}
-                          custom={0.28}
-                          className={`mt-4 text-xs sm:text-sm md:text-[15px] font-medium uppercase tracking-[0.14em] text-white/90 max-w-md leading-relaxed ${alignCenter ? 'mx-auto' : ''}`}
-                        >
-                          {c.description}
-                        </motion.p>
-                      )}
-                      {c.ctaText && (
-                        <motion.div variants={fadeUp} custom={0.38} className="mt-7">
-                          <Link
-                            to={c.ctaUrl || '/sale'}
-                            className="inline-flex items-center gap-3 bg-charcoal hover:bg-burgundy text-white px-7 py-3.5 text-xs font-semibold uppercase tracking-[0.18em] transition-all duration-300 shadow-lg group"
-                          >
-                            <span>{c.ctaText}</span>
-                            <ArrowRight className="w-4 h-4 transition-transform duration-300 group-hover:translate-x-1" />
-                          </Link>
-                        </motion.div>
-                      )}
-                    </motion.div>
-                  </div>
-                </div>
-              </section>
-            );
-          }
+          case 'HERO':
+            return <HeroBannerBlock key={section.id} section={section} />;
 
           case 'CATEGORY_GRID': {
             const cards = Array.isArray(c.cards) ? c.cards : [];

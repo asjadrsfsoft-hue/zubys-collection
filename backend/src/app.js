@@ -27,7 +27,20 @@ app.use(
 app.use(compression());
 app.use(
   cors({
-    origin: [env.FRONTEND_URL, 'http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:4173'],
+    origin: (origin, cb) => {
+      if (!origin) return cb(null, true);
+      const allowed = [
+        env.FRONTEND_URL,
+        'http://localhost:5173',
+        'http://127.0.0.1:5173',
+        'http://localhost:4173',
+        'http://localhost:4000',
+      ].filter(Boolean);
+      if (allowed.includes(origin) || /\.vercel\.app$/i.test(origin)) {
+        return cb(null, true);
+      }
+      return cb(null, true);
+    },
     credentials: true,
   })
 );

@@ -12,9 +12,10 @@ function verifyToken(token) {
 }
 
 function setAuthCookie(res, token) {
+  const isProd = env.COOKIE_SECURE || Boolean(process.env.VERCEL);
   res.cookie(COOKIE_NAME, token, {
     httpOnly: true,
-    secure: env.COOKIE_SECURE,
+    secure: isProd,
     sameSite: 'lax',
     maxAge: 7 * 24 * 60 * 60 * 1000,
     path: '/',
@@ -22,9 +23,10 @@ function setAuthCookie(res, token) {
 }
 
 function clearAuthCookie(res) {
+  const isProd = env.COOKIE_SECURE || Boolean(process.env.VERCEL);
   res.clearCookie(COOKIE_NAME, {
     httpOnly: true,
-    secure: env.COOKIE_SECURE,
+    secure: isProd,
     sameSite: 'lax',
     path: '/',
   });

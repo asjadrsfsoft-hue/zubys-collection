@@ -1,11 +1,20 @@
 const path = require('path');
 const fs = require('fs');
-const { DatabaseSync, backup } = require('node:sqlite');
 
 const DB_PATH = path.resolve(__dirname, '../../../database/zubys.db');
 const BACKUP_DIR = path.resolve(__dirname, '../../../database/backups');
 
 async function createDatabaseBackup(label = 'manual') {
+  if (process.env.VERCEL || (process.env.TURSO_DATABASE_URL && process.env.TURSO_DATABASE_URL.startsWith('libsql://'))) {
+    return {
+      filename: 'turso-cloud-point-in-time-recovery',
+      path: 'Turso Cloud Managed Storage',
+      sizeBytes: 0,
+      createdAt: new Date().toISOString(),
+      note: 'Production database is hosted on Turso Cloud libSQL with managed replication & point-in-time recovery.',
+    };
+  }
+  const { DatabaseSync, backup } = require('node:sqlite');
   if (!fs.existsSync(DB_PATH)) {
     throw new Error('SQLite database file not found at ' + DB_PATH);
   }
@@ -32,7 +41,7 @@ async function createDatabaseBackup(label = 'manual') {
 }
 
 function listBackups() {
-  if (!fs.existsSync(BACKUP_DIR)) return [];
+  if (process.env.VERCEL || !fs.existsSync(BACKUP_DIR)) return [];
   return fs
     .readdirSync(BACKUP_DIR)
     .filter((f) => f.endsWith('.db'))

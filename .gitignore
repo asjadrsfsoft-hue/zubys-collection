@@ -1,0 +1,16 @@
+node_modules/
+.env
+*.env
+!.env.example
+dist/
+build/
+*.log
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+database/backups/
+backend/src/uploads/*
+!backend/src/uploads/.gitkeep
+.DS_Store
+Thumbs.db

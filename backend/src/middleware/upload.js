@@ -35,17 +35,38 @@ async function processAndSaveImage(buffer, folder = 'general', maxWidth = 1600) 
     throw new Error('Uploaded file is not a valid supported image.');
   }
 
+  const safeFolder = String(folder).replace(/[^a-zA-Z0-9_-]/g, '') || 'general';
+  const isBranding = safeFolder === 'branding' || safeFolder === 'logos';
+
+  // For logos/branding uploads, automatically trim excess white/transparent margins
+  // so every uploaded logo renders at the exact same crisp size on the storefront.
+  let sourceBuffer = buffer;
+  if (isBranding) {
+    try {
+      sourceBuffer = await sharp(buffer).rotate().trim({ threshold: 25 }).toBuffer();
+    } catch {
+      sourceBuffer = buffer;
+    }
+  }
+
+  const resizeOpts = isBranding
+    ? { width: 640, height: 200, fit: 'inside', withoutEnlargement: true }
+    : { width: isServerless ? Math.min(maxWidth, 900) : maxWidth, withoutEnlargement: true };
+
+  const webpOpts = isBranding
+    ? { quality: 92, alphaQuality: 100 }
+    : { quality: isServerless ? 78 : 84 };
+
   // On Vercel serverless (read-only filesystem), persist compact optimized WebP data URI directly in DB
   if (isServerless) {
-    const outBuffer = await sharp(buffer)
+    const outBuffer = await sharp(sourceBuffer)
       .rotate()
-      .resize({ width: Math.min(maxWidth, 900), withoutEnlargement: true })
-      .webp({ quality: 78 })
+      .resize(resizeOpts)
+      .webp(webpOpts)
       .toBuffer();
     return `data:image/webp;base64,${outBuffer.toString('base64')}`;
   }
 
-  const safeFolder = String(folder).replace(/[^a-zA-Z0-9_-]/g, '') || 'general';
   const targetDir = path.join(UPLOADS_DIR, safeFolder);
   fs.mkdirSync(targetDir, { recursive: true });
 
@@ -53,10 +74,10 @@ async function processAndSaveImage(buffer, folder = 'general', maxWidth = 1600) 
   const filename = `${fileId}.webp`;
   const outputPath = path.join(targetDir, filename);
 
-  await sharp(buffer)
+  await sharp(sourceBuffer)
     .rotate()
-    .resize({ width: maxWidth, withoutEnlargement: true })
-    .webp({ quality: 84 })
+    .resize(resizeOpts)
+    .webp(webpOpts)
     .toFile(outputPath);
 
   return `/uploads/${safeFolder}/${filename}`;

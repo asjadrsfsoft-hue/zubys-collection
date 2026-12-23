@@ -129,11 +129,11 @@ export default function AdminSettingsPage() {
               <div>
                 <label className="block text-xs font-semibold uppercase text-neutral-500 mb-1">Website Logo (Upload or URL)</label>
                 <div className="flex items-center gap-3">
-                  <div className="h-11 px-2.5 bg-ivory border border-softgray rounded flex items-center justify-center shrink-0">
+                  <div className="h-12 px-2.5 bg-ivory border border-softgray rounded flex items-center justify-center shrink-0">
                     <img
                       src={settings.logo_url || '/images/logo.png'}
                       alt="Current logo preview"
-                      className="h-8 w-auto object-contain"
+                      className="h-9 max-w-[120px] w-auto object-contain"
                     />
                   </div>
                   <input value={settings.logo_url || ''} onChange={(e) => setVal('logo_url', e.target.value)} className="input-luxury rounded flex-1 text-xs" placeholder="/images/logo.png" />

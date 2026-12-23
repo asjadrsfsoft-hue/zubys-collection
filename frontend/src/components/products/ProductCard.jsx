@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Heart, Eye, ShoppingBag, MessageCircle } from 'lucide-react';
+import { Heart, Eye, ShoppingBag, MessageCircle, Zap } from 'lucide-react';
 import { formatPKR } from '../../utils/format';
 import { useCart } from '../../contexts/CartContext';
 import { useWishlist } from '../../contexts/WishlistContext';
@@ -10,11 +10,13 @@ import { getCompanyWhatsAppDigits, buildWhatsAppUrl, buildProductWhatsAppMessage
 import QuickViewModal from './QuickViewModal';
 
 export default function ProductCard({ product }) {
-  const { addToCart } = useCart();
+  const navigate = useNavigate();
+  const { addToCart, buyNow } = useCart();
   const { isWishlisted, toggleWishlist } = useWishlist();
   const { settings } = useStore();
   const [quickViewOpen, setQuickViewOpen] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [buyingNow, setBuyingNow] = useState(false);
 
   const wishlisted = isWishlisted(product.id);
   const hasSale = product.salePrice && product.salePrice > 0 && product.salePrice < product.price;
@@ -33,6 +35,16 @@ export default function ProductCard({ product }) {
     const defaultVariant = product.variants?.find((v) => v.stockQuantity > 0) || product.variants?.[0];
     await addToCart(product.id, defaultVariant?.id || null, 1, true);
     setAdding(false);
+  };
+
+  const handleBuyNow = async (e) => {
+    e.preventDefault();
+    if (!product.inStock) return;
+    setBuyingNow(true);
+    const defaultVariant = product.variants?.find((v) => v.stockQuantity > 0) || product.variants?.[0];
+    const ok = await buyNow(product.id, defaultVariant?.id || null, 1);
+    setBuyingNow(false);
+    if (ok) navigate('/checkout');
   };
 
   return (
@@ -135,15 +147,24 @@ export default function ProductCard({ product }) {
             )}
           </div>
 
-          <div className="mt-auto">
+          <div className="mt-auto space-y-1.5">
+            <button
+              type="button"
+              onClick={handleBuyNow}
+              disabled={!product.inStock || buyingNow || adding}
+              className="w-full py-2.5 bg-burgundy text-white text-[11px] font-semibold uppercase tracking-[0.14em] transition-all duration-300 hover:bg-burgundy-dark disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-1.5"
+            >
+              <Zap className="w-3.5 h-3.5" />
+              {!product.inStock ? 'Out of Stock' : buyingNow ? 'Opening Checkout...' : 'Buy Now'}
+            </button>
             <button
               type="button"
               onClick={handleQuickAdd}
-              disabled={!product.inStock || adding}
-              className="w-full py-2.5 border border-charcoal/70 text-charcoal text-[11px] font-semibold uppercase tracking-[0.14em] transition-all duration-300 hover:bg-charcoal hover:text-white disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-1.5"
+              disabled={!product.inStock || adding || buyingNow}
+              className="w-full py-2 border border-charcoal/70 text-charcoal text-[11px] font-semibold uppercase tracking-[0.14em] transition-all duration-300 hover:bg-charcoal hover:text-white disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-1.5"
             >
               <ShoppingBag className="w-3.5 h-3.5" />
-              {!product.inStock ? 'Out of Stock' : adding ? 'Adding...' : 'Add to Bag'}
+              {adding ? 'Adding...' : 'Add to Bag'}
             </button>
           </div>
         </div>

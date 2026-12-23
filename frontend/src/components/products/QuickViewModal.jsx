@@ -1,14 +1,15 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { X, ShoppingBag, Heart, Check } from 'lucide-react';
+import { X, ShoppingBag, Heart, Check, Zap } from 'lucide-react';
 import { formatPKR } from '../../utils/format';
 import { useCart } from '../../contexts/CartContext';
 import { useWishlist } from '../../contexts/WishlistContext';
 import { modalBackdrop, modalPanel } from '../../animations/variants';
 
 export default function QuickViewModal({ product, onClose }) {
-  const { addToCart } = useCart();
+  const navigate = useNavigate();
+  const { addToCart, buyNow } = useCart();
   const { isWishlisted, toggleWishlist } = useWishlist();
   const variants = product.variants || [];
   const [selectedVariant, setSelectedVariant] = useState(
@@ -16,6 +17,7 @@ export default function QuickViewModal({ product, onClose }) {
   );
   const [qty, setQty] = useState(1);
   const [adding, setAdding] = useState(false);
+  const [buyingNow, setBuyingNow] = useState(false);
 
   const hasSale = product.salePrice && product.salePrice > 0 && product.salePrice < product.price;
   const price = hasSale ? product.salePrice : product.price;
@@ -27,6 +29,16 @@ export default function QuickViewModal({ product, onClose }) {
     const ok = await addToCart(product.id, selectedVariant?.id || null, qty, true);
     setAdding(false);
     if (ok) onClose();
+  };
+
+  const handleBuyNow = async () => {
+    setBuyingNow(true);
+    const ok = await buyNow(product.id, selectedVariant?.id || null, qty);
+    setBuyingNow(false);
+    if (ok) {
+      onClose();
+      navigate('/checkout');
+    }
   };
 
   return (
@@ -144,28 +156,39 @@ export default function QuickViewModal({ product, onClose }) {
               </span>
             </div>
 
-            <div className="mt-6 flex gap-2.5">
+            <div className="mt-6 space-y-2.5">
               <button
                 type="button"
-                disabled={availableStock <= 0 || adding}
-                onClick={handleAdd}
-                className="btn-primary flex-1"
+                disabled={availableStock <= 0 || buyingNow || adding}
+                onClick={handleBuyNow}
+                className="btn-primary w-full py-3"
               >
-                <ShoppingBag className="w-4 h-4" />
-                {adding ? 'Adding...' : 'Add to Bag'}
+                <Zap className="w-4 h-4" />
+                {availableStock <= 0 ? 'Out of Stock' : buyingNow ? 'Opening Checkout...' : 'Buy Now'}
               </button>
-              <button
-                type="button"
-                onClick={() => toggleWishlist(product)}
-                className={`px-3.5 border transition-colors ${
-                  isWishlisted(product.id)
-                    ? 'border-burgundy text-burgundy bg-burgundy-50'
-                    : 'border-softgray text-charcoal hover:border-charcoal'
-                }`}
-                aria-label="Toggle wishlist"
-              >
-                <Heart className={`w-4 h-4 ${isWishlisted(product.id) ? 'fill-current' : ''}`} />
-              </button>
+              <div className="flex gap-2.5">
+                <button
+                  type="button"
+                  disabled={availableStock <= 0 || adding || buyingNow}
+                  onClick={handleAdd}
+                  className="btn-dark flex-1"
+                >
+                  <ShoppingBag className="w-4 h-4" />
+                  {adding ? 'Adding...' : 'Add to Bag'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleWishlist(product)}
+                  className={`px-3.5 border transition-colors ${
+                    isWishlisted(product.id)
+                      ? 'border-burgundy text-burgundy bg-burgundy-50'
+                      : 'border-softgray text-charcoal hover:border-charcoal'
+                  }`}
+                  aria-label="Toggle wishlist"
+                >
+                  <Heart className={`w-4 h-4 ${isWishlisted(product.id) ? 'fill-current' : ''}`} />
+                </button>
+              </div>
             </div>
 
             <Link

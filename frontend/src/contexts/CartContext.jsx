@@ -52,6 +52,21 @@ export function CartProvider({ children }) {
     }
   };
 
+  const buyNow = async (productId, variantId = null, quantity = 1) => {
+    setLoading(true);
+    try {
+      const data = await api.post('/cart/items', { productId, variantId, quantity });
+      setCart(data.cart);
+      setDrawerOpen(false);
+      return true;
+    } catch (err) {
+      showToast(err.message || 'Could not proceed to checkout', 'error');
+      return false;
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const updateItemQuantity = async (itemId, quantity) => {
     setLoading(true);
     try {
@@ -104,6 +119,7 @@ export function CartProvider({ children }) {
         setDrawerOpen,
         fetchCart,
         addToCart,
+        buyNow,
         updateItemQuantity,
         removeItem,
         applyCoupon,

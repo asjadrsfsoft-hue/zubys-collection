@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   ShoppingBag,
@@ -12,6 +12,7 @@ import {
   ChevronDown,
   ZoomIn,
   MessageCircle,
+  Zap,
 } from 'lucide-react';
 import SEO from '../../components/common/SEO';
 import Breadcrumbs from '../../components/common/Breadcrumbs';
@@ -28,7 +29,8 @@ import { getCompanyWhatsAppDigits, buildWhatsAppUrl, buildProductWhatsAppMessage
 
 export default function ProductDetailPage() {
   const { slug } = useParams();
-  const { addToCart } = useCart();
+  const navigate = useNavigate();
+  const { addToCart, buyNow } = useCart();
   const { isWishlisted, toggleWishlist } = useWishlist();
   const { user } = useAuth();
   const { settings } = useStore();
@@ -42,6 +44,7 @@ export default function ProductDetailPage() {
   const [selectedVariant, setSelectedVariant] = useState(null);
   const [qty, setQty] = useState(1);
   const [adding, setAdding] = useState(false);
+  const [buyingNow, setBuyingNow] = useState(false);
   const [openAccordion, setOpenAccordion] = useState('specs');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -114,6 +117,13 @@ export default function ProductDetailPage() {
     setAdding(true);
     await addToCart(product.id, selectedVariant?.id || null, qty, true);
     setAdding(false);
+  };
+
+  const handleBuyNow = async () => {
+    setBuyingNow(true);
+    const ok = await buyNow(product.id, selectedVariant?.id || null, qty);
+    setBuyingNow(false);
+    if (ok) navigate('/checkout');
   };
 
   const handleReviewSubmit = async (e) => {
@@ -371,48 +381,60 @@ export default function ProductDetailPage() {
               )}
 
               {/* Quantity & CTA Buttons */}
-              <div className="mt-7 flex flex-col sm:flex-row gap-3">
-                <div className="inline-flex items-center justify-between sm:justify-start border border-softgray bg-white">
+              <div className="mt-7 space-y-3">
+                <div className="flex flex-col sm:flex-row gap-3">
+                  <div className="inline-flex items-center justify-between sm:justify-start border border-softgray bg-white">
+                    <button
+                      type="button"
+                      onClick={() => setQty((q) => Math.max(1, q - 1))}
+                      className="w-11 h-12 text-charcoal hover:bg-ivory font-medium"
+                      aria-label="Decrease quantity"
+                    >
+                      −
+                    </button>
+                    <span className="w-12 text-center text-sm font-semibold">{qty}</span>
+                    <button
+                      type="button"
+                      onClick={() => setQty((q) => Math.min(Math.max(1, availableStock), q + 1))}
+                      className="w-11 h-12 text-charcoal hover:bg-ivory font-medium"
+                      aria-label="Increase quantity"
+                    >
+                      +
+                    </button>
+                  </div>
+
                   <button
                     type="button"
-                    onClick={() => setQty((q) => Math.max(1, q - 1))}
-                    className="w-11 h-12 text-charcoal hover:bg-ivory font-medium"
-                    aria-label="Decrease quantity"
+                    disabled={availableStock <= 0 || adding || buyingNow}
+                    onClick={handleAddToCart}
+                    className="btn-dark flex-1 py-3.5"
                   >
-                    −
+                    <ShoppingBag className="w-4 h-4" />
+                    {availableStock <= 0 ? 'Out of Stock' : adding ? 'Adding to Bag...' : 'Add to Bag'}
                   </button>
-                  <span className="w-12 text-center text-sm font-semibold">{qty}</span>
+
                   <button
                     type="button"
-                    onClick={() => setQty((q) => Math.min(Math.max(1, availableStock), q + 1))}
-                    className="w-11 h-12 text-charcoal hover:bg-ivory font-medium"
-                    aria-label="Increase quantity"
+                    onClick={() => toggleWishlist(product)}
+                    className={`px-4 h-12 border flex items-center justify-center gap-2 text-xs font-semibold uppercase tracking-wider transition-colors ${
+                      isWishlisted(product.id)
+                        ? 'border-burgundy bg-burgundy-50 text-burgundy'
+                        : 'border-softgray text-charcoal hover:border-charcoal'
+                    }`}
+                    aria-label="Save to wishlist"
                   >
-                    +
+                    <Heart className={`w-4 h-4 ${isWishlisted(product.id) ? 'fill-current' : ''}`} />
                   </button>
                 </div>
 
                 <button
                   type="button"
-                  disabled={availableStock <= 0 || adding}
-                  onClick={handleAddToCart}
-                  className="btn-primary flex-1 py-3.5"
+                  disabled={availableStock <= 0 || buyingNow || adding}
+                  onClick={handleBuyNow}
+                  className="btn-primary w-full py-3.5 shadow-sm"
                 >
-                  <ShoppingBag className="w-4 h-4" />
-                  {availableStock <= 0 ? 'Out of Stock' : adding ? 'Adding to Bag...' : 'Add to Bag'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => toggleWishlist(product)}
-                  className={`px-4 h-12 border flex items-center justify-center gap-2 text-xs font-semibold uppercase tracking-wider transition-colors ${
-                    isWishlisted(product.id)
-                      ? 'border-burgundy bg-burgundy-50 text-burgundy'
-                      : 'border-softgray text-charcoal hover:border-charcoal'
-                  }`}
-                  aria-label="Save to wishlist"
-                >
-                  <Heart className={`w-4 h-4 ${isWishlisted(product.id) ? 'fill-current' : ''}`} />
+                  <Zap className="w-4 h-4" />
+                  {availableStock <= 0 ? 'Out of Stock' : buyingNow ? 'Opening Checkout...' : 'Buy Now — Instant Checkout'}
                 </button>
               </div>
 
